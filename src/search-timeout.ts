@@ -23,6 +23,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { formatHumanDuration } from "avtc-pi-settings-ui";
+import { sendOwnMessage } from "./own-message.js";
 import type { UnstuckSettings } from "./schema.js";
 
 // ---------------------------------------------------------------------------
@@ -436,7 +437,7 @@ export function registerSearchToolTimeouts(pi: ExtensionAPI, getSettings: () => 
       consecutiveSearchAborts++;
       // The tool is hung — always abort to kill it.
       // The follow-up / notify below are best-effort: under a subagent
-      // (ctx.hasUI === false) the notify is skipped and sendUserMessage may
+      // (ctx.hasUI === false) the notify is skipped and the message may
       // no-op, but the abort still protects against hangs and the parent
       // regains control. Both calls are wrapped in try/catch.
       try {
@@ -457,9 +458,7 @@ export function registerSearchToolTimeouts(pi: ExtensionAPI, getSettings: () => 
       }
       // Under the cap — queue a follow-up so the model retries with a narrower search.
       try {
-        pi.sendUserMessage(buildAbortFollowUp(toolName, searchTimeoutMs), {
-          deliverAs: "followUp",
-        });
+        sendOwnMessage(pi, buildAbortFollowUp(toolName, searchTimeoutMs));
       } catch {
         // Sending may fail if the session is gone; ignore.
       }

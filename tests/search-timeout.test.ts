@@ -333,7 +333,8 @@ type AnyHandler = (event: Record<string, unknown>, ctx: unknown) => Promise<unkn
 
 interface FakePi {
   handlers: Map<string, AnyHandler[]>;
-  sent: Array<{ content: string; options?: unknown }>;
+  /** The extension's own messages: what each says, how it is typed and shown, how it is delivered. */
+  sent: Array<{ content: string; customType: string; display: boolean; options: unknown }>;
   aborted: number;
   notified: Array<{ msg: string; level: string }>;
   api: ExtensionAPI;
@@ -345,7 +346,7 @@ interface FakePiOptions {
   hasUI?: boolean;
   /** Make abort throw, to exercise the defensive try/catch. */
   abortThrows?: boolean;
-  /** Make sendUserMessage throw, to exercise the defensive try/catch. */
+  /** Make sendMessage throw, to exercise the defensive try/catch. */
   sendThrows?: boolean;
 }
 
@@ -376,9 +377,9 @@ function makeFakePi(options: FakePiOptions): FakePi {
       list.push(handler);
       pi.handlers.set(event, list);
     },
-    sendUserMessage: (content: string, opts?: unknown) => {
+    sendMessage: (message: { content: string; customType: string; display: boolean }, opts: unknown) => {
       if (sendThrows) throw new Error("send failed");
-      pi.sent.push({ content, options: opts });
+      pi.sent.push({ ...message, options: opts });
     },
   } as unknown as ExtensionAPI;
   return pi;
@@ -493,7 +494,9 @@ describe("registerSearchToolTimeouts — grep/find watchdog", () => {
     expect(pi.sent).toHaveLength(1);
     expect(pi.sent[0].content).toContain("grep");
     expect(pi.sent[0].content).toContain("2m"); // human-readable duration
-    expect(pi.sent[0].options).toEqual({ deliverAs: "followUp" });
+    expect(pi.sent[0].customType).toBe("unstuck");
+    expect(pi.sent[0].display).toBe(true);
+    expect(pi.sent[0].options).toEqual({ deliverAs: "followUp", triggerTurn: true });
     expect(pi.notified).toHaveLength(0); // under cap → no notify
   });
 
@@ -629,7 +632,7 @@ describe("registerSearchToolTimeouts — grep/find watchdog", () => {
     expect(input2.timeout).toBe(60);
   });
 
-  // : defensive try/catch around ctx.abort and sendUserMessage must swallow throws.
+  // : defensive try/catch around ctx.abort and sendMessage must swallow throws.
   it("swallows a throwing abort without surfacing the error", async () => {
     const pi = makeFakePi({ abortThrows: true });
     registerSearchToolTimeouts(pi.api, makeGetSettings({}));
@@ -639,7 +642,7 @@ describe("registerSearchToolTimeouts — grep/find watchdog", () => {
     expect(pi.sent).toHaveLength(1);
   });
 
-  it("swallows a throwing sendUserMessage without surfacing the error", async () => {
+  it("swallows a throwing sendMessage without surfacing the error", async () => {
     const pi = makeFakePi({ sendThrows: true });
     registerSearchToolTimeouts(pi.api, makeGetSettings({}));
     await emit(pi, "tool_call", { toolName: "grep", toolCallId: "ts", input: { pattern: "x" } });

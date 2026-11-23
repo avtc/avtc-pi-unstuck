@@ -194,7 +194,8 @@ type AnyHandler = (event: Record<string, unknown>, ctx: unknown) => Promise<unkn
 
 interface FakePi {
   handlers: Map<string, AnyHandler[]>;
-  sent: Array<{ content: string; options?: unknown }>;
+  /** The extension's own messages: what each says, how it is typed and shown, how it is delivered. */
+  sent: Array<{ content: string; customType: string; display: boolean; options: unknown }>;
   notified: Array<{ msg: string; level: string }>;
   api: ExtensionAPI;
   ctx: { hasUI: boolean; ui: { notify: (m: string, l: string) => void } };
@@ -218,8 +219,8 @@ function makeFakePi(): FakePi {
       list.push(handler);
       pi.handlers.set(event, list);
     },
-    sendUserMessage: (content: string, options?: unknown) => {
-      pi.sent.push({ content, options });
+    sendMessage: (message: { content: string; customType: string; display: boolean }, options: unknown) => {
+      pi.sent.push({ ...message, options });
     },
   } as unknown as ExtensionAPI;
   return pi;
@@ -236,6 +237,21 @@ function agentEndWith(content: unknown[], stopReason: string | undefined): Recor
 }
 
 describe("registerEmptyResponseHandler", () => {
+  it("sends its prompt as the extension's own message, not as the person's", async () => {
+    const pi = makeFakePi();
+    registerEmptyResponseHandler(pi.api);
+    await emit(pi, "agent_start", {});
+    await emit(pi, "agent_end", agentEndWith([], "stop"));
+    expect(pi.sent).toEqual([
+      {
+        customType: "unstuck",
+        content: "continue",
+        display: true,
+        options: { deliverAs: "followUp", triggerTurn: true },
+      },
+    ]);
+  });
+
   it("sends the length-stall prompt for a length-limited thinking-only response", async () => {
     const pi = makeFakePi();
     registerEmptyResponseHandler(pi.api);
@@ -245,7 +261,7 @@ describe("registerEmptyResponseHandler", () => {
     expect(pi.sent[0].content).toBe(
       "Your response was cut off due to length. Please provide a shorter, more concise response.",
     );
-    expect(pi.sent[0].options).toEqual({ deliverAs: "followUp" });
+    expect(pi.sent[0].options).toEqual({ deliverAs: "followUp", triggerTurn: true });
   });
 
   it("sends 'continue' for a generic thinking-only empty response", async () => {
@@ -255,7 +271,7 @@ describe("registerEmptyResponseHandler", () => {
     await emit(pi, "agent_end", agentEndWith([{ type: "thinking", thinking: "Hmm..." }], "stop"));
     expect(pi.sent).toHaveLength(1);
     expect(pi.sent[0].content).toBe("continue");
-    expect(pi.sent[0].options).toEqual({ deliverAs: "followUp" });
+    expect(pi.sent[0].options).toEqual({ deliverAs: "followUp", triggerTurn: true });
   });
 
   it("escalates to 'please continue' on the second consecutive empty response", async () => {

@@ -14,6 +14,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { sendOwnMessage } from "./own-message.js";
 
 /** Max consecutive empty responses before escalating to user */
 const MAX_EMPTY_RETRIES = 2;
@@ -107,7 +108,7 @@ export function registerEmptyResponseHandler(pi: ExtensionAPI): void {
     if (prompt && consecutiveEmptyResponses <= MAX_EMPTY_RETRIES) {
       // Send auto-continue
       try {
-        pi.sendUserMessage(prompt, { deliverAs: "followUp" });
+        sendOwnMessage(pi, prompt);
       } catch {
         // If sending fails (e.g., session ended), silently ignore
       }
